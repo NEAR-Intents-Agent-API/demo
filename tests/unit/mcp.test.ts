@@ -245,6 +245,34 @@ test("MCP withdrawals take no memo and send none", async () => {
   assert.equal("memo" in toolDefinitions.withdraw_preview.inputSchema.shape, false);
 });
 
+test("MCP withdrawals take a minimum received and send it", async () => {
+  const sent: Array<Record<string, unknown>> = [];
+  const client = {
+    withdraw: async (_agentId: string, request: Record<string, unknown>) => {
+      sent.push(request);
+      return operation;
+    },
+  } as unknown as McpAgentClient;
+  const args = {
+    chain: "eth",
+    to: `0x${"ab".repeat(20)}`,
+    token: "nep141:usdc.near",
+    amount: "1000000",
+    min_amount_out: "990000",
+    idempotencyKey: "min-out-withdraw",
+  };
+  await runWriteTool("withdraw", args, { agentId, client });
+  assert.equal(sent[0]?.min_amount_out, "990000");
+  assert.equal(toolDefinitions.withdraw.inputSchema.safeParse(args).success, true);
+  assert.equal(
+    toolDefinitions.withdraw.inputSchema.safeParse({ ...args, min_amount_out: "0.99" }).success,
+    false,
+  );
+  assert.match(toolDefinitions.withdraw.description, /below_min_amount_out/);
+  assert.match(toolDefinitions.withdraw_preview.description, /below_min_amount_out/);
+  assert.equal("min_amount_out" in toolDefinitions.withdraw_preview.inputSchema.shape, true);
+});
+
 test("MCP deposits require an exact source asset id, never a chain or symbol", async () => {
   const shape = toolDefinitions.create_cross_chain_deposit.inputSchema;
   const base = { amount: "100", idempotencyKey: "mcp-deposit-shape" };

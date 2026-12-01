@@ -117,6 +117,12 @@ const withdrawalBalance = z
     "Omit to pay from the confidential balance. `false` pays from the legacy public balance, the only way to withdraw it.",
   );
 
+const withdrawMinAmountOut = amount
+  .describe(
+    "Optional minimum received, in atomic units of the asset that arrives. It is checked against the provider's fresh quote's guaranteed output (`quote.min_amount_out`, not the estimate `quote.amount_out`): a higher floor is refused with below_min_amount_out (409, nothing sent or charged), and a preview whose quote already misses it warns below_min_amount_out. Leave 0.5 to 1% below the preview's `quote.min_amount_out`. Not for a public-balance withdrawal to chain near (validation_failed).",
+  )
+  .optional();
+
 const recipient = text.describe(
   "Recipient NEAR Intents account: a named account (alice.near), a 64-hex implicit account or a 0x EVM address. A near.com address `nearcom:<account>` is that account; the prefix is stripped.",
 );
@@ -195,12 +201,13 @@ export const toolDefinitions = {
   },
   withdraw_preview: {
     description:
-      "Preview a withdrawal without executing it: the received amount is quote.amount_out. A rule the live withdrawal would fail (policy_action_denied, policy_destination_denied, a budget or limit code), an unsupported_token, an invalid_address or an insufficient_balance (with available_amount) does not refuse the preview; it comes back in `warnings`, so read them before withdrawing. `owner_approval` true means the live withdrawal would wait in PENDING_APPROVAL for the owner. `fee` ({ amount_usd, percent }) is valued only on chain near (the provider's estimate when stated in the withdrawn asset, otherwise amount minus quote.amount_out); for a bridged withdrawal it is null and quote.amount_out is in the destination chain's asset, so compare amount with quote.amount_out yourself. NEAR (nep141:wrap.near) withdrawn to chain near always arrives as native NEAR; there is no wNEAR option. Each preview runs under an idempotencyKey: pass the same key to repeat an identical preview within 60 seconds; omitted, a fresh key is used. Previews are limited to 20 per account per rolling 24 hours; a provider refusal, an outage or an uncertain attempt stays counted (only a provider rate limit, wallet_busy or provider_limit_reached gives one back), so do not repeat them needlessly. An unsupported_token or invalid_address is refused before the provider and uses none. A NEAR recipient with no storage on the withdrawn token's contract is refused by the provider with recipient_storage_unregistered (409), the preview too: its storage must be registered on that token (storage_deposit) before a withdrawal can land.",
+      "Preview a withdrawal without executing it: the received amount is quote.amount_out. A rule the live withdrawal would fail (policy_action_denied, policy_destination_denied, a budget or limit code), an unsupported_token, an invalid_address, an insufficient_balance (with available_amount) or a below_min_amount_out (your `min_amount_out` is above the quote's guaranteed `quote.min_amount_out`) does not refuse the preview; it comes back in `warnings`, so read them before withdrawing. `owner_approval` true means the live withdrawal would wait in PENDING_APPROVAL for the owner. `fee` ({ amount_usd, percent }) is valued only on chain near (the provider's estimate when stated in the withdrawn asset, otherwise amount minus quote.amount_out); for a bridged withdrawal it is null and quote.amount_out is in the destination chain's asset, so compare amount with quote.amount_out yourself. NEAR (nep141:wrap.near) withdrawn to chain near always arrives as native NEAR; there is no wNEAR option. Each preview runs under an idempotencyKey: pass the same key to repeat an identical preview within 60 seconds; omitted, a fresh key is used. Previews are limited to 20 per account per rolling 24 hours; a provider refusal, an outage or an uncertain attempt stays counted (only a provider rate limit, wallet_busy or provider_limit_reached gives one back), so do not repeat them needlessly. An unsupported_token or invalid_address is refused before the provider and uses none. A NEAR recipient with no storage on the withdrawn token's contract is refused by the provider with recipient_storage_unregistered (409), the preview too: its storage must be registered on that token (storage_deposit) before a withdrawal can land.",
     inputSchema: z.object({
       token: text,
       amount,
       chain: text,
       to: text,
+      min_amount_out: withdrawMinAmountOut,
       confidential: withdrawalBalance,
       idempotencyKey: idempotencyKey.optional(),
     }),
@@ -274,13 +281,14 @@ export const toolDefinitions = {
   },
   withdraw: {
     description:
-      "Withdraw from the confidential balance to an address on another chain, or to a NEAR account with chain near; confidential false withdraws from the legacy public balance instead. NEAR (nep141:wrap.near) withdrawn to chain near always arrives as native NEAR; there is no wNEAR option. Cross-chain settles asynchronously. No route carries a recipient memo, so the tool takes none. A near.com `nearcom:` address is not on any chain: send to it with a transfer instead.",
+      "Withdraw from the confidential balance to an address on another chain, or to a NEAR account with chain near; confidential false withdraws from the legacy public balance instead. NEAR (nep141:wrap.near) withdrawn to chain near always arrives as native NEAR; there is no wNEAR option. Cross-chain settles asynchronously. A `min_amount_out` above the guaranteed output of the provider's fresh quote (`quote.min_amount_out` in withdraw_preview, not the estimate `quote.amount_out`) is refused with below_min_amount_out (409, nothing sent): leave 0.5 to 1% below it, then retry under a new idempotencyKey. No route carries a recipient memo, so the tool takes none. A near.com `nearcom:` address is not on any chain: send to it with a transfer instead.",
     inputSchema: z
       .object({
         token: text,
         amount,
         chain: text,
         to: text,
+        min_amount_out: withdrawMinAmountOut,
         confidential: withdrawalBalance,
         async: z.boolean().default(false),
         reference,
@@ -584,6 +592,7 @@ function withdrawRequest(args: Record<string, unknown>) {
     amount: String(args.amount),
     chain: String(args.chain),
     recipient: String(args.to),
+    ...(typeof args.min_amount_out === "string" ? { min_amount_out: args.min_amount_out } : {}),
     // The confidential balance is the default; only the legacy public exit says otherwise.
     ...(args.confidential === false ? { confidential: false } : {}),
     async: Boolean(args.async),
