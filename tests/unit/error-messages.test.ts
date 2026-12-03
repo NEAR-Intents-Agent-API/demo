@@ -244,8 +244,6 @@ test("owner_mismatch names what differs, from the signed field the API points at
   assert.equal(at("network"), "This message was signed for another NEAR network.");
   assert.equal(at("account_id"), "Sign with the wallet that owns this agent.");
   assert.equal(at("owner"), "Sign with the wallet that owns this agent.");
-  assert.match(at("public_key"), /different key than this agent's owner key\. Reconnect/);
-  assert.match(at("previous_public_key"), /owner key changed since this request was prepared/);
   for (const field of ["tenant_id", "agent_id", "recipient"])
     assert.equal(at(field), "This request was prepared for another agent or app. Start again.");
 });
@@ -260,16 +258,33 @@ test("a mismatch without a pointer keeps the generic text, never the old mislead
   );
 });
 
-test("signer and delegate-owner mismatches point at the key, passkey or account", () => {
-  assert.match(mismatch("signer_mismatch", "/signed_data/public_key"), /different key/);
+test("signer and delegate-owner mismatches point at the passkey or account", () => {
   assert.match(mismatch("signer_mismatch", "/signed_data/credential/id"), /passkey/);
   assert.match(
     mismatch("policy_delegate_owner_mismatch", "/signed_data/signed_delegate/sender_id"),
     /different NEAR account/,
   );
-  assert.match(
-    mismatch("policy_delegate_owner_mismatch", "/signed_data/signed_delegate/public_key"),
-    /different key/,
+});
+
+test("the owner key refusal asks for a full-access key of the owner account", () => {
+  assert.match(errorMessage("owner_key_not_full_access"), /full-access key of the owner account/);
+});
+
+test("a quote refusal reads the fresh quote's figure in the asset's units", () => {
+  const usdc = { symbol: "USDC", decimals: 6 };
+  const near = { symbol: "NEAR", decimals: 24 };
+  const below = new DemoApiError("below_min_amount_out", 409, { quoted_min_amount_out: "1234567" });
+  assert.match(errorMessage(below, { receive: usdc }), /guarantees 1\.234567 USDC/);
+  const above = new DemoApiError("above_max_amount_in", 409, {
+    quoted_amount_in: "2500000000000000000000000",
+  });
+  assert.match(errorMessage(above, { spend: near }), /needs 2\.5 NEAR/);
+  // Raw units would mislead without the asset, so the generic text stands.
+  assert.equal(errorMessage(below), errorMessages.below_min_amount_out);
+  assert.equal(errorMessage(above, { receive: usdc }), errorMessages.above_max_amount_in);
+  assert.equal(
+    errorMessage(new DemoApiError("below_min_amount_out", 409), { receive: usdc }),
+    errorMessages.below_min_amount_out,
   );
 });
 

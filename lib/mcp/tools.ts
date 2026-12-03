@@ -350,11 +350,15 @@ export type ToolErrorFacts = {
   retryable?: true;
   /** Atomic units the account can spend now, on insufficient_balance. */
   available_amount?: string;
+  /** Atomic units of the asset received: the fresh quote's guaranteed output, on below_min_amount_out. */
+  quoted_min_amount_out?: string;
+  /** Atomic units of the asset sent: the fresh quote's input, on above_max_amount_in. */
+  quoted_amount_in?: string;
 };
 
 /**
  * MCP tool error: `{ error: { code, layer?, retryable?, available_at?, min_amount?,
- * available_amount? } }` as one JSON text block.
+ * available_amount?, quoted_min_amount_out?, quoted_amount_in? } }` as one JSON text block.
  */
 export function toolError(code: string, facts: ToolErrorFacts = {}) {
   const error: { code: string } & ToolErrorFacts = { code };
@@ -363,6 +367,8 @@ export function toolError(code: string, facts: ToolErrorFacts = {}) {
   if (facts.available_at) error.available_at = facts.available_at;
   if (facts.min_amount) error.min_amount = facts.min_amount;
   if (facts.available_amount) error.available_amount = facts.available_amount;
+  if (facts.quoted_min_amount_out) error.quoted_min_amount_out = facts.quoted_min_amount_out;
+  if (facts.quoted_amount_in) error.quoted_amount_in = facts.quoted_amount_in;
   return {
     isError: true as const,
     content: [{ type: "text" as const, text: JSON.stringify({ error }) }],

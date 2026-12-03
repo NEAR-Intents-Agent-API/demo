@@ -43,7 +43,10 @@ export const ownerWalletSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("near"),
     account_id: nearAccount,
-    public_key: z.string().regex(/^ed25519:[1-9A-HJ-NP-Za-km-z]{32,44}$/),
+    public_key: z
+      .string()
+      .regex(/^ed25519:[1-9A-HJ-NP-Za-km-z]{32,44}$/)
+      .optional(),
   }),
   z.strictObject({
     type: z.literal("evm"),

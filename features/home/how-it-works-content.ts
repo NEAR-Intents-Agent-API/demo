@@ -39,7 +39,7 @@ export const KEYS = [
   {
     asset: "Lock",
     title: "Your Owner Key",
-    body: "Your wallet or passkey signs rules, access grants, and approvals. It cannot spend the account’s funds directly.",
+    body: "Your wallet or passkey signs rules, access grants, and approvals. It cannot spend the account’s funds directly. For a NEAR account, any full-access key of it can sign.",
   },
   {
     asset: "Key",

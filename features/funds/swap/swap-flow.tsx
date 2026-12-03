@@ -66,7 +66,7 @@ export function SwapFlow({ view }: { view: ReturnType<typeof useSwapFlow> }) {
           />
         ) : null}
 
-        <FlowError error={action.error} />
+        <FlowError error={action.error} tokens={{ spend: token, receive: view.to }} />
         <FlowButton
           busy={action.isPending || quote.isFetching}
           disabled={Boolean(reason) || waitingOnQuote}

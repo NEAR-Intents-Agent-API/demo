@@ -15,13 +15,12 @@ import { summarizeSignedMessage } from "../../features/wallet/model/message-summ
 const owner = { type: "evm", address: "0xabc", chain_id: 1 };
 
 const control = {
-  domain: "near-intents-agent-api.agent-control.v4",
+  domain: "near-intents-agent-api.agent-control.v5",
   owner,
   tenant_id: "t".repeat(32),
   agent_id: "a".repeat(64),
   network: "mainnet",
   account_id: "b".repeat(64),
-  public_key: "ed25519:EXAMPLE",
   recipient: "localhost",
   nonce: "n".repeat(16),
   issued_at_ms: Date.now(),
@@ -143,6 +142,7 @@ test("deletion states the balance refusal only when the signed message confirms 
 test("domains the server no longer issues are not summarized", () => {
   for (const domain of [
     "near-intents-agent-api.agent-control.v2",
+    "near-intents-agent-api.agent-control.v4",
     "near-intents-agent-api.agent-delete.v2",
     "near-intents-agent-api.policy-update.v3",
   ])

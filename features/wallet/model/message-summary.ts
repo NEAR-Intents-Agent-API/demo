@@ -43,7 +43,7 @@ const ownerAdminDomain = "near-intents-agent-api.owner-admin.v2";
 type Kind = { kind: string; title: string };
 
 const KINDS: Record<string, Kind> = {
-  "near-intents-agent-api.agent-control.v4": {
+  "near-intents-agent-api.agent-control.v5": {
     kind: "agent control",
     title: "Change the agent account's lifecycle state",
   },

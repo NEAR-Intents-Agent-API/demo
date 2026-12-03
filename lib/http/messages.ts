@@ -1,3 +1,4 @@
+import { formatDisplay } from "@/lib/format/amount";
 import { type ErrorDetails, errorDetails } from "@/lib/http/error-details";
 import { DemoApiError } from "@/lib/http/request";
 
@@ -95,10 +96,11 @@ export const errorMessages: Record<string, string> = {
   owner_mismatch:
     "The signed request does not match this agent's owner. Start again and sign with the wallet that owns this agent.",
   policy_delegate_owner_mismatch:
-    "The rules change was signed by a different account or key than this agent's owner. Sign again with the wallet that owns this agent.",
+    "The rules change was signed by a different account than this agent's owner. Sign again with the wallet that owns this agent.",
   policy_delegate_action_mismatch:
     "Your wallet changed the transaction (its gas, deposit or target) before signing, so it cannot be accepted. Try again, or sign with another wallet.",
-  owner_key_not_full_access: "The owner account key is not a full-access key.",
+  owner_key_not_full_access:
+    "The key that signed is not a full-access key of the owner account. Sign with a full-access key; function-call keys cannot act for the owner.",
   client_not_found: "This client is unavailable for this account.",
   client_revoked: "This client was revoked. Connect it again to create new access.",
   client_already_authorized:
@@ -282,8 +284,6 @@ const timedMessages: Record<string, string> = {
     "This account has used its 20 withdrawal previews for the last 24 hours. The next one opens after {time}.",
 };
 
-const ownerKeyMessage =
-  "Your wallet signed with a different key than this agent's owner key. Reconnect the wallet and try again.";
 const ownerWalletMessage = "Sign with the wallet that owns this agent.";
 const otherAgentMessage = "This request was prepared for another agent or app. Start again.";
 const changedTransaction = (what: string) =>
@@ -298,21 +298,16 @@ const pointerMessages: Record<string, Record<string, string>> = {
     network: "This message was signed for another NEAR network.",
     account_id: ownerWalletMessage,
     owner: ownerWalletMessage,
-    public_key: ownerKeyMessage,
-    previous_public_key:
-      "This agent's owner key changed since this request was prepared. Start again.",
     tenant_id: otherAgentMessage,
     agent_id: otherAgentMessage,
     recipient: otherAgentMessage,
   },
   signer_mismatch: {
-    public_key: ownerKeyMessage,
     id: "This passkey is not the one that owns this agent. Choose the owner's passkey and try again.",
   },
   policy_delegate_owner_mismatch: {
     sender_id:
       "Your wallet signed as a different NEAR account than this agent's owner. Switch to the owner account and sign again.",
-    public_key: ownerKeyMessage,
   },
   policy_delegate_action_mismatch: {
     gas: changedTransaction("its gas"),
@@ -390,6 +385,33 @@ function baseMessage(code: string, details: ErrorDetails): string {
     : "Something went wrong. Try again.";
 }
 
+type QuoteToken = { symbol: string; decimals: number | null };
+
+/** The assets a refused move sends and receives, so a quote's figure reads in their units. */
+export type QuoteTokens = { spend?: QuoteToken | null; receive?: QuoteToken | null };
+
+/**
+ * The fresh quote's figure for a below_min_amount_out or above_max_amount_in refusal. Without the
+ * asset's decimals the raw units would mislead, so the generic text stands.
+ */
+function quotedMessage(code: string, details: ErrorDetails, tokens: QuoteTokens): string | null {
+  const show = (raw: string | undefined, token: QuoteToken | null | undefined) =>
+    raw && token ? `${formatDisplay(raw, token.decimals)} ${token.symbol}` : null;
+  if (code === "below_min_amount_out") {
+    const quoted = show(details.quoted_min_amount_out, tokens.receive);
+    return quoted
+      ? `The provider's fresh quote guarantees ${quoted}, less than the minimum this request must deliver. Nothing was sent. Lower the minimum a little, then try again.`
+      : null;
+  }
+  if (code === "above_max_amount_in") {
+    const quoted = show(details.quoted_amount_in, tokens.spend);
+    return quoted
+      ? `The provider's fresh quote needs ${quoted}, more than the most this request may spend. Nothing was sent. Allow a little more, then try again.`
+      : null;
+  }
+  return null;
+}
+
 /** Whole cents, but never a rounded-down "$0.00" while some budget remains. */
 function usdLeft(usd: number): string {
   return usd > 0 && usd < 0.01 ? "less than $0.01" : `$${usd.toFixed(2)}`;
@@ -400,10 +422,12 @@ function usdLeft(usd: number): string {
  * whenever you have it: its details add a local retry time, the USD left in a budget, the signed
  * field a mismatch is about and the layer that refused. A code with no text of its own gets
  * guidance from that layer, or a plain sentence that names the code, never advice about server
- * logs.
+ * logs. Pass `tokens` when the screen knows the assets, so a quote's figure reads in their units.
  */
-export function errorMessage(source: unknown): string {
+export function errorMessage(source: unknown, tokens: QuoteTokens = {}): string {
   const { code, details } = parseErrorSource(source);
+  const quoted = quotedMessage(code, details, tokens);
+  if (quoted) return quoted;
   if (code === "spend_budget_exceeded" && details.budget_remaining_usd !== undefined)
     return `The account has ${usdLeft(Number(details.budget_remaining_usd))} left in its USD budget, which is not enough for this. ${budgetAdvice}`;
   const pointed = details.pointer ? pointerMessage(code, details.pointer) : undefined;
