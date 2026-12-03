@@ -77,7 +77,7 @@ test("intent correlation survives restart and lost submission; other users canno
         GenerateIntentResponse["intent"],
         { standard: "nep413" }
       >["payload"],
-      public_key: generated.signer.type === "near" ? generated.signer.public_key : "",
+      public_key: generated.signer.type === "near" ? (generated.signer.public_key ?? "") : "",
       signature: "a".repeat(128),
     };
     await assert.rejects(

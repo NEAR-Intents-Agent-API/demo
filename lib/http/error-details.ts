@@ -21,6 +21,10 @@ export type ErrorDetails = {
   min_amount?: string;
   /** Atomic units the account can spend now, on insufficient_balance. */
   available_amount?: string;
+  /** Atomic units of the asset received: the fresh quote's guaranteed output, on below_min_amount_out. */
+  quoted_min_amount_out?: string;
+  /** Atomic units of the asset sent: the fresh quote's input, on above_max_amount_in. */
+  quoted_amount_in?: string;
 };
 
 const layers: readonly string[] = [
@@ -36,6 +40,12 @@ const layers: readonly string[] = [
 
 const usdPattern = /^\d{1,12}(\.\d{1,18})?$/;
 const atomicPattern = /^[0-9]{1,78}$/;
+const atomicFields = [
+  "min_amount",
+  "available_amount",
+  "quoted_min_amount_out",
+  "quoted_amount_in",
+] as const;
 
 /**
  * The pointers the API names on owner, signer and policy-delegate mismatches. Only these shapes
@@ -43,7 +53,7 @@ const atomicPattern = /^[0-9]{1,78}$/;
  * request text.
  */
 const pointerPattern =
-  /^\/signed_data\/(public_key|credential\/id|payload\/message\/(tenant_id|agent_id|network|recipient|account_id|public_key|previous_public_key|owner)|signed_delegate\/(sender_id|public_key|receiver_id|actions|actions\/\d{1,3}\/(receiver_id|method_name|deposit|gas|args)))$/;
+  /^\/signed_data\/(credential\/id|payload\/message\/(tenant_id|agent_id|network|recipient|account_id|owner)|signed_delegate\/(sender_id|receiver_id|actions|actions\/\d{1,3}\/(receiver_id|method_name|deposit|gas|args)))$/;
 
 /** Keeps the allowlisted fields that are well-formed; anything else is dropped. */
 export function errorDetails(input: unknown): ErrorDetails {
@@ -65,21 +75,21 @@ export function errorDetails(input: unknown): ErrorDetails {
     details.budget_remaining_usd = remaining;
   const pointer = source.pointer;
   if (typeof pointer === "string" && pointerPattern.test(pointer)) details.pointer = pointer;
-  const minAmount = source.min_amount;
-  if (typeof minAmount === "string" && atomicPattern.test(minAmount))
-    details.min_amount = minAmount;
-  const availableAmount = source.available_amount;
-  if (typeof availableAmount === "string" && atomicPattern.test(availableAmount))
-    details.available_amount = availableAmount;
+  for (const field of atomicFields) {
+    const value = source[field];
+    if (typeof value === "string" && atomicPattern.test(value)) details[field] = value;
+  }
   return details;
 }
 
 /**
  * The facts an Agent API refusal carries: the layer that refused, whether the same key can retry,
- * its retry time, the field its first error names, the route minimum on amount_too_low and the
- * spendable balance on insufficient_balance.
+ * its retry time, the field its first error names, the route minimum on amount_too_low, the
+ * spendable balance on insufficient_balance and the fresh quote's figure on below_min_amount_out
+ * and above_max_amount_in.
  */
 export function agentApiErrorDetails(error: AgentApiError): ErrorDetails {
+  const meta = error.errors[0]?.meta;
   return errorDetails({
     layer: error.layer,
     retryable: error.retryable,
@@ -87,5 +97,7 @@ export function agentApiErrorDetails(error: AgentApiError): ErrorDetails {
     pointer: error.errors[0]?.source?.pointer,
     min_amount: error.minAmount,
     available_amount: error.availableAmount,
+    quoted_min_amount_out: meta?.quoted_min_amount_out,
+    quoted_amount_in: meta?.quoted_amount_in,
   });
 }

@@ -25,11 +25,8 @@ export async function resolveDemoOwner(input: {
     .where(eq(nearAccount.userId, userId))
     .limit(1);
   if (near)
-    return {
-      type: "near",
-      account_id: near.accountId,
-      public_key: near.publicKey as `ed25519:${string}`,
-    };
+    // Any FullAccess key of the account signs, so the key stored at sign-in is not part of the owner.
+    return { type: "near", account_id: near.accountId };
 
   const [evm] = await database.db
     .select()

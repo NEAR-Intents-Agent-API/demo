@@ -37,13 +37,9 @@ test("only the pointer shapes the API names on mismatches are forwarded", () => 
     "/signed_data/payload/message/network",
     "/signed_data/payload/message/recipient",
     "/signed_data/payload/message/account_id",
-    "/signed_data/payload/message/public_key",
-    "/signed_data/payload/message/previous_public_key",
     "/signed_data/payload/message/owner",
-    "/signed_data/public_key",
     "/signed_data/credential/id",
     "/signed_data/signed_delegate/sender_id",
-    "/signed_data/signed_delegate/public_key",
     "/signed_data/signed_delegate/receiver_id",
     "/signed_data/signed_delegate/actions",
     "/signed_data/signed_delegate/actions/0/receiver_id",
@@ -103,6 +99,35 @@ test("an Agent API refusal hands over its pointer and retry time, never its deta
     layer: "auth",
     available_at: "2026-10-13T14:32:00.000Z",
   });
+});
+
+test("a quote refusal hands over the fresh quote's figure when it is well-formed", () => {
+  const refusal = (code: string, meta: Record<string, unknown>) =>
+    new AgentApiError(409, {
+      errors: [
+        {
+          status: "409",
+          code,
+          layer: "provider",
+          title: "Quote refused",
+          detail: "The fresh quote misses the request.",
+          meta: { retryable: false, ...meta } as never,
+        },
+      ],
+      meta: { request_id: "r" },
+    });
+  assert.deepEqual(
+    agentApiErrorDetails(refusal("below_min_amount_out", { quoted_min_amount_out: "990000" })),
+    { layer: "provider", quoted_min_amount_out: "990000" },
+  );
+  assert.deepEqual(
+    agentApiErrorDetails(refusal("above_max_amount_in", { quoted_amount_in: "1010000" })),
+    { layer: "provider", quoted_amount_in: "1010000" },
+  );
+  assert.deepEqual(
+    agentApiErrorDetails(refusal("below_min_amount_out", { quoted_min_amount_out: "1.5" })),
+    { layer: "provider" },
+  );
 });
 
 test("an amount_too_low refusal hands over the route minimum when it is well-formed", () => {
